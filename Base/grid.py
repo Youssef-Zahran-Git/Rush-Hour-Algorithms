@@ -17,6 +17,12 @@ VEHICLES = {
 }
 SPECS = (("A", 2), ("B", 3), ("C", 3), ("D", 3), ("E", 2), ("F", 2), ("G", 3))
 
+def copy_state(state):
+    new_state = {}
+    for symbol, vehicle in state.items():
+        new_state[symbol] = vehicle[:]
+    return new_state
+
 def make_grid(state):
     grid=[]
     for _ in range(SIZE):
@@ -33,7 +39,6 @@ def make_grid(state):
 def max_steps(grid, v, d):
     if d not in DIRS[v[3]]:
         return 0
-    dr, dc = STEP[d]
     if d == "L":
         r, c = v[0], v[1] - 1
         dr, dc = 0, -1
@@ -83,7 +88,8 @@ def is_solved(state):
 
 def exit_blockers(state):
     front = state[TARGET][1] + state[TARGET][2]
-    exit_cells = make_grid[EXIT_ROW][front:]
+    grid = make_grid(state)
+    exit_cells = grid[EXIT_ROW][front:]
     blockers = set()
     for cell in exit_cells:
         if cell != ".":
