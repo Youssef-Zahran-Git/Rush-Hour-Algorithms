@@ -1,69 +1,49 @@
-from collections import deque
 import random
-from Base.grid import EXIT_ROW, PUZZLE, SIZE, SPECS, TARGET, apply_move, copy_state, is_solved, legal_moves
+from Base.grid import (EXIT_ROW,SIZE,SPECS,TARGET,TARGET_LENGTH,make_grid,)
 
-MIN_LEN = 10
-MAX_LEN = 28
+def random_puzzle():
+    while True:
+        target_col = random.randrange(SIZE - TARGET_LENGTH + 1)
+        state = {
+            TARGET: [EXIT_ROW, target_col, TARGET_LENGTH, "H"]
+        }
+        grid = make_grid(state)
+        all_placed = True
 
+        for symbol, length in SPECS:
+            placed = False
 
-def min_moves(start, limit=600):
-    q = deque([(start, 0)])
-    seen = {tuple(tuple(v) for v in start.values())}
-    while q and len(seen) < limit:
-        state, dist = q.popleft()
-        if is_solved(state):
-            return dist
-        for m in legal_moves(state):
-            nxt = copy_state(state)
-            apply_move(nxt, m)
-            key = tuple(tuple(v) for v in nxt.values())
-            if key not in seen:
-                seen.add(key)
-                q.append((nxt, dist + 1))
-    return None
+            for _ in range(50):
+                orientation = random.choice(("H", "V"))
 
-
-def random_puzzle(min_depth=6, max_depth=11, exclude=None):
-    rows = [r for r in range(SIZE) if r != EXIT_ROW]
-    for _ in range(300):
-        grid = [["."] * SIZE for _ in range(SIZE)]
-        xc = random.randint(0, 1)
-        state = {TARGET: [EXIT_ROW, xc, 2, "H"]}
-        grid[EXIT_ROW][xc] = grid[EXIT_ROW][xc + 1] = TARGET
-        order = random.sample(SPECS, len(SPECS))
-        cols = random.sample(range(xc + 2, SIZE), 2)
-        for i, (vid, n) in enumerate(order):
-            for _ in range(30):
-                orient = "V" if i < 2 else random.choice(("H", "V"))
-                if i < 2:
-                    r, c = random.randint(max(0, EXIT_ROW + 1 - n), min(EXIT_ROW, SIZE - n)), cols[i]
-                elif orient == "H":
-                    r, c = random.choice(rows), random.randint(0, SIZE - n)
+                if orientation == "H":
+                    row = random.randrange(SIZE)
+                    col = random.randrange(SIZE - length + 1)
+                    cells = [(row, col + i) for i in range(length)]
                 else:
-                    r, c = random.randint(0, SIZE - n), random.randint(0, SIZE - 1)
-                cells = [(r + k * (orient == "V"), c + k * (orient == "H")) for k in range(n)]
-                if all(grid[rr][cc] == "." for rr, cc in cells):
-                    for rr, cc in cells:
-                        grid[rr][cc] = vid
-                    state[vid] = [r, c, n, orient]
+                    row = random.randrange(SIZE - length + 1)
+                    col = random.randrange(SIZE)
+                    cells = [(row + i, col) for i in range(length)]
+
+                free = True
+
+                for r, c in cells:
+                    if grid[r][c] != ".":
+                        free = False
+                        break
+
+                if free:
+                    state[symbol] = [row, col, length, orientation]
+
+                    for r, c in cells:
+                        grid[r][c] = symbol
+
+                    placed = True
                     break
-            else:
+
+            if not placed:
+                all_placed = False
                 break
-        else:
-            ordered = {k: state[k] for k in (TARGET, *(v for v, _ in SPECS))}
-            if ordered != exclude and (d := min_moves(ordered)) is not None and min_depth <= d <= max_depth:
-                return ordered
-    return copy_state(PUZZLE)
 
-
-def random_seq(start, length=None):
-    n = random.randint(MIN_LEN, MAX_LEN) if length is None else length
-    sim, seq, last = copy_state(start), [], None
-    for _ in range(n):
-        if is_solved(sim) or not (moves := legal_moves(sim)):
-            break
-        m = random.choice([x for x in moves if x[0] != last] or moves)
-        apply_move(sim, m)
-        seq.append(m)
-        last = m[0]
-    return seq
+        if all_placed:
+            return state

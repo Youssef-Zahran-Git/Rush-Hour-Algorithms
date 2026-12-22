@@ -1,5 +1,5 @@
 import random
-from Base.grid import PUZZLE, TARGET, apply_move, copy_state, exit_blockers, is_solved, legal_moves
+from Base.grid import TARGET, apply_move, copy_state, exit_blockers, is_solved, legal_moves
 from Base.randomizer import MAX_LEN, random_seq
 
 POP_SIZE = 80
@@ -51,7 +51,7 @@ def mutate(seq, start):
     return mutated[:idx] + random_seq(sim, random.randint(2, max(2, MAX_LEN - idx)))
 
 
-def solve(start=PUZZLE, on_progress=None, seed=None):
+def solve(start, on_progress=None, seed=None):
     if seed is not None:
         random.seed(seed)
     pop = [random_seq(start) for _ in range(POP_SIZE)]
