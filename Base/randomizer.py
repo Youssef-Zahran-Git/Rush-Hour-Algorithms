@@ -15,15 +15,17 @@ def random_puzzle():
 
             for _ in range(50):
                 orientation = random.choice(("H", "V"))
-
+                cells=[]
                 if orientation == "H":
                     row = random.randrange(SIZE)
                     col = random.randrange(SIZE - length + 1)
-                    cells = [(row, col + i) for i in range(length)]
+                    for i in range(length):
+                        cells.append((row, col + i))
                 else:
                     row = random.randrange(SIZE - length + 1)
                     col = random.randrange(SIZE)
-                    cells = [(row + i, col) for i in range(length)]
+                    for i in range(length):
+                        cells.append((row + i, col))
 
                 free = True
 

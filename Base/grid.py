@@ -1,11 +1,9 @@
 SIZE = 6
 EXIT_ROW = 2
 TARGET = "X"
+TARGET_LENGTH = 2
 DIRS = {"H": ("L", "R"), "V": ("U", "D")}
 STEP = {"L": (0, -1), "R": (0, 1), "U": (-1, 0), "D": (1, 0)}
-DIR_NAMES = {"L": "left", "R": "right", "U": "up", "D": "down"}
-TARGET_LENGTH = 2
-
 VEHICLES = {
     "X": ("Red Target Car", "#ef4444"),
     "A": ("Blue Car", "#2563eb"),
@@ -96,8 +94,3 @@ def exit_blockers(state):
         if cell != ".":
             blockers.add(cell)
     return len(blockers)
-
-def describe_move(move):
-    symbol, d, s = move
-    name =VEHICLES[symbol][0]
-    return f"Move {name} {DIR_NAMES[d]} {s} spaces"
