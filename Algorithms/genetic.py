@@ -1,80 +1,120 @@
 import random
+import time
+
 from Base.grid import TARGET, apply_move, copy_state, exit_blockers, is_solved, legal_moves
-from Base.randomizer import MAX_LEN, random_seq
 
-POP_SIZE = 80
-MAX_GEN = 200
+POP_SIZE = 60
+MAX_GEN = 150
+MAX_LEN = 20
+ELITE_SIZE = 2
 CROSS_RATE = 0.8
-MUT_RATE = 0.4
-ELITISM = 2
+MUT_RATE = 0.35
 
 
-def board_score(state):
-    blockers = exit_blockers(state)
-    return state[TARGET][1] * 30 + (100 if blockers == 0 else 0) - blockers * 40
+def random_sequence(start):
+    board = copy_state(start)
+    sequence = []
+    for _ in range(random.randint(1, MAX_LEN)):
+        options = legal_moves(board)
+        if not options:
+            break
+        move = random.choice(options)
+        apply_move(board, move)
+        sequence.append(move)
+    return sequence
 
 
-def evaluate(start, seq):
-    sim, executed, invalid, repeats = copy_state(start), [], 0, 0
-    visited = {tuple(tuple(v) for v in sim.values())}
-    best_score = board_score(sim)
-    for move in seq:
-        if apply_move(sim, move):
+def evaluate(start, sequence):
+    board = copy_state(start)
+    executed = []
+    invalid = 0
+    for move in sequence:
+        if apply_move(board, move):
             executed.append(move)
-            key = tuple(tuple(v) for v in sim.values())
-            repeats += key in visited
-            visited.add(key)
-            best_score = max(best_score, board_score(sim))
-            if is_solved(sim):
-                return 10000 - len(executed) * 10 - invalid * 20, True, executed, sim
+            if is_solved(board):
+                return 10000 - len(executed) * 10 - invalid * 20, executed, True, board
         else:
             invalid += 1
-    return 0.7 * board_score(sim) + 0.3 * best_score - invalid * 10 - repeats * 15, False, executed, sim
+    score = max(1, 200 + board[TARGET][1] * 30 - exit_blockers(board) * 25 - invalid * 15)
+    return score, executed, False, None
 
 
-def crossover(p1, p2):
-    if random.random() > CROSS_RATE or len(p1) < 2 or len(p2) < 2:
-        return list(p1), list(p2)
-    c1, c2 = random.randint(1, len(p1) - 1), random.randint(1, len(p2) - 1)
-    return (p1[:c1] + p2[c2:])[:MAX_LEN], (p2[:c2] + p1[c1:])[:MAX_LEN]
+def select_parent(scored, total_weight):
+    # Roulette-wheel selection weighted by positive fitness scores.
+    pick = random.uniform(0, total_weight)
+    running = 0
+    for score, _, sequence, _, _, _ in scored:
+        running += score
+        if running >= pick:
+            return sequence[:]
+    return scored[-1][2][:]
 
 
-def mutate(seq, start):
-    if random.random() > MUT_RATE or not seq:
-        return seq
-    mutated, idx, sim = list(seq), random.randrange(len(seq)), copy_state(start)
-    for m in mutated[:idx]:
-        apply_move(sim, m)
-    if random.random() < 0.5 and (moves := legal_moves(sim)):
-        mutated[idx] = random.choice(moves)
-        return mutated
-    return mutated[:idx] + random_seq(sim, random.randint(2, max(2, MAX_LEN - idx)))
+def make_child(start, parent1, parent2):
+    child = parent1[:MAX_LEN]
+    if random.random() <= CROSS_RATE and min(len(parent1), len(parent2)) >= 2:
+        cut = random.randint(1, min(len(parent1), len(parent2)) - 1)
+        child = (parent1[:cut] + parent2[cut:])[:MAX_LEN]
+    if random.random() <= MUT_RATE and child:
+        board = copy_state(start)
+        pivot = random.randrange(len(child))
+        for index in range(len(child)):
+            options = legal_moves(board)
+            if not options:
+                return child[:index]
+            if index == pivot or child[index] not in options:
+                child[index] = random.choice(options)
+            apply_move(board, child[index])
+    return child
 
 
-def solve(start, on_progress=None, seed=None):
-    if seed is not None:
-        random.seed(seed)
-    pop = [random_seq(start) for _ in range(POP_SIZE)]
-    best = None
-    for gen in range(1, MAX_GEN + 1):
-        res = [evaluate(start, c) for c in pop]
-        ranked = sorted(range(POP_SIZE), key=lambda i: res[i][0], reverse=True)
-        top = res[ranked[0]]
-        improved = best is None or top[0] > best[0]
-        if improved:
-            best = top
-        if on_progress:
-            on_progress(gen, best[0], best[2], best[3], improved)
-        if best[1]:
-            check = copy_state(start)
-            if all(apply_move(check, m) for m in best[2]) and is_solved(check):
-                return True, gen, best[0], best[2], check
-        nxt = [list(pop[i]) for i in ranked[:ELITISM]]
-        while len(nxt) < POP_SIZE:
-            p1 = pop[max(random.sample(range(POP_SIZE), 3), key=lambda i: res[i][0])]
-            p2 = pop[max(random.sample(range(POP_SIZE), 3), key=lambda i: res[i][0])]
-            for child in crossover(p1, p2):
-                if len(nxt) < POP_SIZE:
-                    nxt.append(mutate(child, start))
-        pop = nxt
-    return False, MAX_GEN, best[0], best[2], best[3]
+def make_result(start, final_state, solution, start_time, fitness_evaluations, generations):
+    move_count = None
+    if solution is not None:
+        move_count = len(solution)
+    return {
+        "start_state": copy_state(start),
+        "final_state": final_state,
+        "solution": solution,
+        "move_count": move_count,
+        "expanded_nodes": None,
+        "time_seconds": time.perf_counter() - start_time,
+        "fitness_evaluations": fitness_evaluations,
+        "generations": generations,
+    }
+
+
+def solve(start):
+    start_time = time.perf_counter()
+    if is_solved(start):
+        return make_result(start, copy_state(start), [], start_time, 0, 0)
+    population = []
+    for _ in range(POP_SIZE):
+        population.append(random_sequence(start))
+
+    fitness_evaluations = 0
+    generations = 0
+    for _ in range(MAX_GEN):
+        generations += 1
+        scored = []
+        total_weight = 0
+        for index in range(len(population)):
+            sequence = population[index]
+            score, executed, solved, final_board = evaluate(start, sequence)
+            fitness_evaluations += 1
+            scored.append((score, index, sequence, executed, solved, final_board))
+            total_weight += score
+        scored.sort(reverse=True)
+        if scored[0][4]:
+            return make_result(start, scored[0][5], scored[0][3], start_time, fitness_evaluations, generations)
+
+        next_population = []
+        for item in scored[:ELITE_SIZE]:
+            next_population.append(item[2][:])
+        while len(next_population) < POP_SIZE:
+            next_population.append(
+                make_child(start, select_parent(scored, total_weight), select_parent(scored, total_weight))
+            )
+        population = next_population
+
+    return make_result(start, None, None, start_time, fitness_evaluations, generations)
