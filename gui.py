@@ -139,4 +139,6 @@ class RushHourGUI:
         if self.playing and self.step < len(self.states) - 1: self.step += 1; self._draw(); self.job = self.root.after(350, self._tick)
         else: self.stop_play()
 def run_gui(): root = tk.Tk(); RushHourGUI(root); root.mainloop()
-if __name__ == "__main__": run_gui()
+if __name__ == "__main__": run_gui()  
+    #memeemeememmmemmmememm
+
