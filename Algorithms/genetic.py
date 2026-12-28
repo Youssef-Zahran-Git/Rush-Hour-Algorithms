@@ -1,120 +1,94 @@
 import random
 import time
 
-from Base.grid import TARGET, apply_move, copy_state, exit_blockers, is_solved, legal_moves
+from Base.grid import TARGET, SIZE, apply_move, copy_state, legal_moves, is_solved, exit_blockers
 
-POP_SIZE = 60
-MAX_GEN = 150
-MAX_LEN = 20
-ELITE_SIZE = 2
-CROSS_RATE = 0.8
-MUT_RATE = 0.35
-
+POP_SIZE = 50
+MAX_GEN = 100
+MAX_LEN = 10
 
 def random_sequence(start):
     board = copy_state(start)
     sequence = []
-    for _ in range(random.randint(1, MAX_LEN)):
-        options = legal_moves(board)
-        if not options:
+    for _ in range(MAX_LEN):
+        moves = legal_moves(board)
+        if not moves:
             break
-        move = random.choice(options)
+        move = random.choice(moves)
         apply_move(board, move)
         sequence.append(move)
     return sequence
 
-
-def evaluate(start, sequence):
+def run_chromosome(start, chromosome):
     board = copy_state(start)
-    executed = []
-    invalid = 0
-    for move in sequence:
+    path = []
+    for move in chromosome:
+        if is_solved(board):
+            break
         if apply_move(board, move):
-            executed.append(move)
-            if is_solved(board):
-                return 10000 - len(executed) * 10 - invalid * 20, executed, True, board
-        else:
-            invalid += 1
-    score = max(1, 200 + board[TARGET][1] * 30 - exit_blockers(board) * 25 - invalid * 15)
-    return score, executed, False, None
+            path.append(move)
+    return board, path
 
+def fitness(start, chromosome):
+    board, path = run_chromosome(start, chromosome)
+    front = board[TARGET][1] + board[TARGET][2]
+    return exit_blockers(board), SIZE - front, len(path)
 
-def select_parent(scored, total_weight):
-    # Roulette-wheel selection weighted by positive fitness scores.
-    pick = random.uniform(0, total_weight)
-    running = 0
-    for score, _, sequence, _, _, _ in scored:
-        running += score
-        if running >= pick:
-            return sequence[:]
-    return scored[-1][2][:]
+def crossover(p1, p2):
+    length = min(len(p1), len(p2))
+    if length < 2:
+        return p1[:], p2[:]
+    point = random.randint(1, length - 1)
+    child1 = p1[:point] + p2[point:]
+    child2 = p2[:point] + p1[point:]
+    return child1, child2
 
-
-def make_child(start, parent1, parent2):
-    child = parent1[:MAX_LEN]
-    if random.random() <= CROSS_RATE and min(len(parent1), len(parent2)) >= 2:
-        cut = random.randint(1, min(len(parent1), len(parent2)) - 1)
-        child = (parent1[:cut] + parent2[cut:])[:MAX_LEN]
-    if random.random() <= MUT_RATE and child:
-        board = copy_state(start)
-        pivot = random.randrange(len(child))
-        for index in range(len(child)):
-            options = legal_moves(board)
-            if not options:
-                return child[:index]
-            if index == pivot or child[index] not in options:
-                child[index] = random.choice(options)
-            apply_move(board, child[index])
+def mutate(start, chromosome):
+    if not chromosome:
+        return []
+    board = copy_state(start)
+    child = chromosome[:]
+    point = random.randrange(len(child))
+    for i in range(len(child)):
+        moves = legal_moves(board)
+        if not moves:
+            return child[:i]
+        if i == point or child[i] not in moves:
+            child[i] = random.choice(moves)
+        apply_move(board, child[i])
     return child
-
-
-def make_result(start, final_state, solution, start_time, fitness_evaluations, generations):
-    move_count = None
-    if solution is not None:
-        move_count = len(solution)
-    return {
-        "start_state": copy_state(start),
-        "final_state": final_state,
-        "solution": solution,
-        "move_count": move_count,
-        "expanded_nodes": None,
-        "time_seconds": time.perf_counter() - start_time,
-        "fitness_evaluations": fitness_evaluations,
-        "generations": generations,
-    }
-
 
 def solve(start):
     start_time = time.perf_counter()
-    if is_solved(start):
-        return make_result(start, copy_state(start), [], start_time, 0, 0)
     population = []
+    generations = 0
+
     for _ in range(POP_SIZE):
         population.append(random_sequence(start))
 
-    fitness_evaluations = 0
-    generations = 0
     for _ in range(MAX_GEN):
         generations += 1
-        scored = []
-        total_weight = 0
-        for index in range(len(population)):
-            sequence = population[index]
-            score, executed, solved, final_board = evaluate(start, sequence)
-            fitness_evaluations += 1
-            scored.append((score, index, sequence, executed, solved, final_board))
-            total_weight += score
-        scored.sort(reverse=True)
-        if scored[0][4]:
-            return make_result(start, scored[0][5], scored[0][3], start_time, fitness_evaluations, generations)
+        population.sort(key=lambda c: fitness(start, c))
+        board, path = run_chromosome(start, population[0])
 
-        next_population = []
-        for item in scored[:ELITE_SIZE]:
-            next_population.append(item[2][:])
-        while len(next_population) < POP_SIZE:
-            next_population.append(
-                make_child(start, select_parent(scored, total_weight), select_parent(scored, total_weight))
-            )
-        population = next_population
+        if is_solved(board) or generations == MAX_GEN:
+            break
 
-    return make_result(start, None, None, start_time, fitness_evaluations, generations)
+        p1 = population[0]
+        p2 = population[1]
+
+        child1, child2 = crossover(p1, p2)
+        population[0] = mutate(start, child1)
+        population[1] = mutate(start, child2)
+
+    solution = path if is_solved(board) else None
+
+    return {
+        "start_state": copy_state(start),
+        "final_state": board,
+        "solution": solution,
+        "move_count": len(path) if solution is not None else None,
+        "expanded_nodes": None,
+        "time_seconds": time.perf_counter() - start_time,
+        "generations": generations
+    }
